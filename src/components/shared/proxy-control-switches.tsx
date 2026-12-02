@@ -163,7 +163,7 @@ const ProxyControlSwitches = ({
       })
       return false
     }
-    mutateVerge({ ...verge, enable_tun_mode: value })
+    mutateVerge((prev) => ({ ...prev, enable_tun_mode: value }))
     await patchVerge({ enable_tun_mode: value })
   }
 
@@ -220,6 +220,7 @@ const ProxyControlSwitches = ({
                   )}
                   icon={DeleteForeverRounded}
                   color="secondary"
+                  data-setting-target="service-uninstall"
                   onClick={onUninstallService}
                   sx={{ ml: 1 }}
                 />

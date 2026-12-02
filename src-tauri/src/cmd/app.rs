@@ -1,7 +1,7 @@
 use super::CmdResult;
 use crate::{cmd::StringifyErr as _, feat, utils::dirs};
-use smartstring::alias::String;
 use tauri::{AppHandle, Manager as _};
+use tristr::alias::String;
 
 #[tauri::command]
 #[specta::specta]

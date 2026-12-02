@@ -10,8 +10,8 @@ use crate::{
 use bytes::BytesMut;
 use clash_verge_logging::{Type, logging};
 use serde_yaml_ng::{Mapping, Value};
-use smartstring::alias::String;
 use std::sync::{Arc, LazyLock};
+use tristr::alias::String;
 
 #[allow(clippy::expect_used)]
 static TLS_CONFIG: LazyLock<Arc<rustls::ClientConfig>> =
@@ -64,6 +64,12 @@ pub async fn change_clash_mode(mode: String) -> Result<(), String> {
     if let Err(err) = handle::Handle::mihomo().patch_base_config(&json_value).await {
         logging!(error, Type::Core, "change clash mode failed: {err}");
         return Err(err.to_string().into());
+    }
+
+    if mode.as_str() == "global"
+        && let Err(err) = crate::config::profiles::leave_default_global_exit().await
+    {
+        logging!(warn, Type::Core, "failed to move GLOBAL off its default: {err:#}");
     }
 
     let clash = Config::clash().await;
