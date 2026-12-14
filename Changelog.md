@@ -2,7 +2,7 @@
 
 保留本地定制：移除应用更新、首页手册及设置页外链按钮和推广内容，继续提供 Windows x64、macOS Apple 芯片和 Linux x64 DEB 安装包。
 
-- **Mihomo 内核升级至 v1.19.34**
+- **Mihomo 内核升级至 v1.19.35**
 
 <details>
 <summary><strong> 🐞 修复问题 </strong></summary>
