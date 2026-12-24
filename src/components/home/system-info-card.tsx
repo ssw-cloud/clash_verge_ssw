@@ -47,7 +47,7 @@ export const SystemInfoCard = () => {
   })
 
   const goToSettings = useCallback(() => {
-    navigate('/settings')
+    Promise.resolve(navigate('/settings')).catch(console.error)
   }, [navigate])
 
   const toggleAutoLaunch = useCallback(async () => {

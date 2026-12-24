@@ -1,31 +1,14 @@
-use super::SeqMap;
 use crate::{
     config::PrfItem,
     utils::{dirs, help},
 };
+use clash_verge_config_render::{ChainItem, ChainType, SeqMap};
 use parking_lot::Mutex;
-use serde_yaml_ng::Mapping;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
 use tokio::fs;
-use tristr::alias::String;
-
-#[derive(Debug)]
-pub struct ChainItem {
-    pub uid: String,
-    pub data: ChainType,
-}
-
-#[derive(Debug)]
-pub enum ChainType {
-    Merge(Mapping),
-    Script(String),
-    Rules(SeqMap),
-    Proxies(SeqMap),
-    Groups(SeqMap),
-}
 
 struct CachedChain {
     mtime: SystemTime,
@@ -33,58 +16,70 @@ struct CachedChain {
     item: Arc<ChainItem>,
 }
 
-static CHAIN_CACHE: LazyLock<Mutex<HashMap<PathBuf, CachedChain>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-
-// Helper trait to allow async conversion
-pub trait AsyncChainItemFrom {
-    async fn from_async(item: &PrfItem) -> Option<Arc<ChainItem>>;
+#[derive(Default)]
+struct ChainCache {
+    entries: HashMap<PathBuf, CachedChain>,
+    generation: u64,
 }
 
-impl AsyncChainItemFrom for Option<Arc<ChainItem>> {
-    async fn from_async(item: &PrfItem) -> Self {
-        let itype = item.itype.as_ref()?.as_str();
-        let file = item.file.clone()?;
-        let uid = item.uid.clone().unwrap_or_else(|| "".into());
-        let path = dirs::app_profiles_dir().ok()?.join(file.as_str());
+static CHAIN_CACHE: LazyLock<Mutex<ChainCache>> = LazyLock::new(Mutex::default);
 
-        let meta = fs::metadata(&path).await.ok()?;
-        let (mtime, len) = (meta.modified().ok()?, meta.len());
-        if let Some(cached) = CHAIN_CACHE.lock().get(&path)
-            && cached.mtime == mtime
-            && cached.len == len
-        {
-            return Some(Arc::clone(&cached.item));
-        }
+pub(crate) fn invalidate_chain_item(path: &Path) {
+    let removed = {
+        let mut cache = CHAIN_CACHE.lock();
+        cache.generation = cache.generation.wrapping_add(1);
+        cache.entries.remove(path)
+    };
+    drop(removed);
+}
 
-        let loaded = Arc::new(match itype {
-            "script" => Some(ChainItem {
-                uid,
-                data: ChainType::Script(fs::read_to_string(&path).await.ok()?.as_str().into()),
-            }),
-            "merge" => Some(ChainItem {
-                uid,
-                data: ChainType::Merge(help::read_mapping(&path).await.ok()?),
-            }),
-            "rules" | "proxies" | "groups" => {
-                let seq_map = help::read_yaml::<SeqMap>(&path).await.ok()?;
-                let data = match itype {
-                    "rules" => ChainType::Rules(seq_map),
-                    "proxies" => ChainType::Proxies(seq_map),
-                    _ => ChainType::Groups(seq_map),
-                };
-                Some(ChainItem { uid, data })
+pub(super) async fn load_chain_item(item: &PrfItem) -> Option<Arc<ChainItem>> {
+    let itype = item.itype.as_ref()?.as_str();
+    let file = item.file.as_ref()?;
+    let path = dirs::app_profiles_dir().ok()?.join(file.as_str());
+
+    let generation = CHAIN_CACHE.lock().generation;
+    let meta = fs::metadata(&path).await.ok()?;
+    let (mtime, len) = (meta.modified().ok()?, meta.len());
+    if let Some(cached) = CHAIN_CACHE.lock().entries.get(&path)
+        && cached.mtime == mtime
+        && cached.len == len
+    {
+        return Some(Arc::clone(&cached.item));
+    }
+
+    let data = match itype {
+        "script" => ChainType::Script(fs::read_to_string(&path).await.ok()?.into()),
+        "merge" => ChainType::Merge(help::read_mapping(&path).await.ok()?),
+        "rules" | "proxies" | "groups" => {
+            let seq_map = help::read_yaml::<SeqMap>(&path).await.ok()?;
+            match itype {
+                "rules" => ChainType::Rules(seq_map),
+                "proxies" => ChainType::Proxies(seq_map),
+                _ => ChainType::Groups(seq_map),
             }
-            _ => None,
-        }?);
+        }
+        _ => return None,
+    };
+    let loaded = Arc::new(ChainItem {
+        uid: item.uid.clone().unwrap_or_default(),
+        data,
+    });
 
-        CHAIN_CACHE.lock().insert(
+    let removed = {
+        let mut cache = CHAIN_CACHE.lock();
+        if cache.generation != generation {
+            return Some(loaded);
+        }
+        cache.entries.insert(
             path,
             CachedChain {
                 mtime,
                 len,
                 item: Arc::clone(&loaded),
             },
-        );
-        Some(loaded)
-    }
+        )
+    };
+    drop(removed);
+    Some(loaded)
 }

@@ -1,3 +1,5 @@
+#![deny(clippy::expect_used, clippy::unwrap_used)]
+
 // Dev-only target: Tauri ships everything under src/bin/ to /usr/bin in deb/rpm
 // bundles (PR #8131), so this generator must stay an example, never a bin.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -9,6 +11,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.next().is_some() {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "expected at most one output path").into());
     }
-    app_lib::ipc::builder().export(specta_typescript::Typescript::default(), output)?;
+    app_lib::ipc::builder()
+        .dangerously_cast_bigints_to_number()
+        .export(specta_typescript::Typescript::default(), output)?;
     Ok(())
 }

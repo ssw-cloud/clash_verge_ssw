@@ -1,5 +1,5 @@
 use crate::{
-    config::{Config, IClashTemp, IProfiles, IVerge},
+    config::{Config, IClashTemp, IProfiles, IVerge, profiles::save_profiles},
     constants,
     core::handle,
     logging,
@@ -146,12 +146,7 @@ pub async fn delete_log() -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-async fn is_logs_dir_writable(log_dir: &Path) -> bool {
-    if !log_dir.is_dir() {
-        logging!(warn, Type::Setup, "macOS logs path is not a directory: {:?}", log_dir);
-        return false;
-    }
-
+async fn is_logs_dir_writable(log_dir: &Path) -> std::io::Result<bool> {
     let probe_path = log_dir.join(format!(
         ".clash-verge-write-test-{}-{}",
         std::process::id(),
@@ -174,9 +169,9 @@ async fn is_logs_dir_writable(log_dir: &Path) -> bool {
                     e
                 );
             }
-            true
+            Ok(true)
         }
-        Err(e) => {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             logging!(
                 warn,
                 Type::Setup,
@@ -184,8 +179,9 @@ async fn is_logs_dir_writable(log_dir: &Path) -> bool {
                 log_dir,
                 e
             );
-            false
+            Ok(false)
         }
+        Err(e) => Err(e),
     }
 }
 
@@ -268,7 +264,7 @@ pub async fn migrate_short_update_intervals() -> Result<()> {
             }
             let raised = profiles.raise_short_update_intervals(min);
             if raised > 0 {
-                profiles.save_file().await?;
+                save_profiles(&profiles).await?;
             }
             Ok((profiles, raised))
         })
@@ -292,11 +288,13 @@ pub async fn migrate_short_update_intervals() -> Result<()> {
 async fn migrate_legacy_macos_logs() -> Result<()> {
     let log_dir = dirs::app_logs_dir()?;
 
-    if !log_dir.exists() {
-        return Ok(());
-    }
+    let metadata = match fs::metadata(&log_dir).await {
+        Ok(metadata) => metadata,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
 
-    if is_logs_dir_writable(&log_dir).await {
+    if metadata.is_dir() && is_logs_dir_writable(&log_dir).await? {
         if let Err(e) = migrate_legacy_macos_service_logs(&log_dir).await {
             logging!(warn, Type::Setup, "Failed to migrate legacy macOS service logs: {e:#}");
         }
@@ -484,14 +482,16 @@ async fn initialize_config_files() -> Result<()> {
     Ok(())
 }
 
-/// Initializes configuration required before Tauri setup.
 pub async fn init_config() -> Result<()> {
     #[cfg(target_os = "macos")]
-    migrate_legacy_macos_logs().await?;
+    let log_migration = migrate_legacy_macos_logs().await;
 
     ensure_directories().await?;
 
     initialize_config_files().await?;
+
+    #[cfg(target_os = "macos")]
+    log_migration?;
 
     AsyncHandler::spawn(|| async {
         if let Err(e) = delete_log().await {
@@ -503,12 +503,10 @@ pub async fn init_config() -> Result<()> {
     Ok(())
 }
 
-/// Initializes application resources after Tauri setup.
 pub async fn init_resources() -> Result<()> {
     let app_dir = dirs::app_home_dir()?;
     let res_dir = dirs::app_resources_dir()?;
 
-    // app_home is created by `ensure_directories` in `init_config`, which always runs first.
     if !res_dir.exists() {
         fs::create_dir_all(&res_dir).await?;
     }

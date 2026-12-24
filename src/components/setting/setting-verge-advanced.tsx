@@ -21,7 +21,6 @@ import { ConfigViewer } from './mods/config-viewer'
 import { HotkeyViewer } from './mods/hotkey-viewer'
 import { LayoutViewer } from './mods/layout-viewer'
 import { LiteModeViewer } from './mods/lite-mode-viewer'
-import { MiscViewer } from './mods/misc-viewer'
 import { SettingItem, SettingList } from './mods/setting-comp'
 import { ThemeViewer } from './mods/theme-viewer'
 
@@ -34,7 +33,6 @@ const SettingVergeAdvanced = ({ onError: _ }: Props) => {
 
   const configRef = useRef<DialogRef>(null)
   const hotkeyRef = useRef<DialogRef>(null)
-  const miscRef = useRef<DialogRef>(null)
   const themeRef = useRef<DialogRef>(null)
   const layoutRef = useRef<DialogRef>(null)
   const backupRef = useRef<DialogRef>(null)
@@ -54,7 +52,7 @@ const SettingVergeAdvanced = ({ onError: _ }: Props) => {
         'settings.components.verge.advanced.notifications.versionCopied',
         1000,
       )
-    })
+    }, showNotice.error)
   }, [])
 
   return (
@@ -62,7 +60,6 @@ const SettingVergeAdvanced = ({ onError: _ }: Props) => {
       <ThemeViewer ref={themeRef} />
       <ConfigViewer ref={configRef} />
       <HotkeyViewer ref={hotkeyRef} />
-      <MiscViewer ref={miscRef} />
       <LayoutViewer ref={layoutRef} />
       <BackupViewer ref={backupRef} />
       <LiteModeViewer ref={liteModeRef} />

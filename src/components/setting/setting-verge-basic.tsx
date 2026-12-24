@@ -45,6 +45,7 @@ const languageOptions = supportedLanguages.map((code) => {
     jp: '日本語',
     zhtw: '繁體中文',
     pt: 'Português',
+    vi: 'Tiếng Việt',
   }
   const label = labels[code] || code
   return { code, label }
@@ -72,6 +73,7 @@ const SettingVergeBasic = ({ onError }: Props) => {
   const onChangeData = (patch: any) => {
     mutateVerge((prev) => ({ ...prev, ...patch }))
   }
+  const onScriptError: (error: Error) => void = onError ?? showNotice.error
 
   const onCopyClashEnv = useCallback(async () => {
     try {
@@ -83,9 +85,7 @@ const SettingVergeBasic = ({ onError }: Props) => {
             1000,
           ),
       })
-    } catch {
-      // The shared mutation boundary reports the failure.
-    }
+    } catch {}
   }, [])
 
   return (
@@ -247,7 +247,9 @@ const SettingVergeBasic = ({ onError }: Props) => {
                     })
                     if (selected) {
                       onChangeData({ startup_script: `${selected}` })
-                      patchVerge({ startup_script: `${selected}` })
+                      patchVerge({ startup_script: `${selected}` }).catch(
+                        onScriptError,
+                      )
                     }
                   }}
                 >
@@ -257,7 +259,7 @@ const SettingVergeBasic = ({ onError }: Props) => {
                   <Button
                     onClick={async () => {
                       onChangeData({ startup_script: '' })
-                      patchVerge({ startup_script: '' })
+                      patchVerge({ startup_script: '' }).catch(onScriptError)
                     }}
                   >
                     {t('shared.actions.clear')}

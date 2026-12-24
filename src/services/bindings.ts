@@ -21,12 +21,24 @@ export const commands = {
   openCoreDir: () => __TAURI_INVOKE<null>('open_core_dir'),
   getNetworkInterfaces: () =>
     __TAURI_INVOKE<string[]>('get_network_interfaces'),
+  tailscaleRouteConflicts: (settings: TailscaleSettings_Deserialize) =>
+    __TAURI_INVOKE<string[]>('tailscale_route_conflicts', { settings }),
   getSystemHostname: () => __TAURI_INVOKE<string>('get_system_hostname'),
   restartApp: () => __TAURI_INVOKE<null>('restart_app'),
   restartCore: () => __TAURI_INVOKE<null>('restart_core'),
-  /**  Replaces the managed core binary atomically instead of letting mihomo overwrite itself. */
   upgradeClashCore: (force: boolean) =>
     __TAURI_INVOKE<CoreUpgradeReport>('upgrade_clash_core', { force }),
+  isClashCoreInstalled: (clashCore: string) =>
+    __TAURI_INVOKE<boolean>('is_clash_core_installed', { clashCore }),
+  /**  Installs a core that is not bundled with the app; resolves to false when cancelled. */
+  downloadClashCore: (
+    clashCore: string,
+    onEvent: Channel<DownloadEvent_Deserialize>,
+  ) => __TAURI_INVOKE<boolean>('download_clash_core', { clashCore, onEvent }),
+  cancelClashCoreDownload: () =>
+    __TAURI_INVOKE<void>('cancel_clash_core_download'),
+  takeCoreFallbackNotice: () =>
+    __TAURI_INVOKE<boolean>('take_core_fallback_notice'),
   /**  Returns one coherent core/service snapshot instead of independently refreshed state. */
   getRuntimeState: () =>
     __TAURI_INVOKE<RunStateView_Serialize>('get_runtime_state'),
@@ -59,19 +71,18 @@ export const commands = {
   getProxyView: () => __TAURI_INVOKE<ProxyViewV1_Serialize>('get_proxy_view'),
   getRuntimeYaml: () => __TAURI_INVOKE<string>('get_runtime_yaml'),
   getRuntimeLogs: () => __TAURI_INVOKE<RuntimeLogs>('get_runtime_logs'),
-  getRuntimeProxyChainConfig: (proxyChainExitNode: string) =>
-    __TAURI_INVOKE<string>('get_runtime_proxy_chain_config', {
-      proxyChainExitNode,
-    }),
-  updateProxyChainConfigInRuntime: (proxyChainConfig: YamlValue | null) =>
-    __TAURI_INVOKE<ValidationOutcome>('update_proxy_chain_config_in_runtime', {
-      proxyChainConfig,
-    }),
   invokeUwpTool: () => __TAURI_INVOKE<null>('invoke_uwp_tool'),
   copyClashEnv: () => __TAURI_INVOKE<null>('copy_clash_env'),
-  /**  Merges one selection pair into fresh backend state to avoid stale-list overwrites. */
-  recordSelectedNode: (groupName: string, node: string) =>
-    __TAURI_INVOKE<null>('record_selected_node', { groupName, node }),
+  setProxyChain: (
+    profileUid: string,
+    groupNames: string[],
+    action: ChainAction,
+  ) =>
+    __TAURI_INVOKE<string[]>('set_proxy_chain', {
+      profileUid,
+      groupNames,
+      action,
+    }),
   switchProxyNode: (groupName: string, proxyName: string, unfix: boolean) =>
     __TAURI_INVOKE<null>('switch_proxy_node', { groupName, proxyName, unfix }),
   saveDnsConfig: (dnsConfig: YamlMapping) =>
@@ -107,9 +118,7 @@ export const commands = {
   validateDnsConfig: () =>
     __TAURI_INVOKE<ValidationOutcome>('validate_dns_config'),
   getClashLogs: () => __TAURI_INVOKE<string[]>('get_clash_logs'),
-  /**  获取Verge配置 */
   getVergeConfig: () => __TAURI_INVOKE<IVerge_Serialize>('get_verge_config'),
-  /**  修改Verge配置 */
   patchVergeConfig: (payload: IVerge_Deserialize) =>
     __TAURI_INVOKE<null>('patch_verge_config', { payload }),
   testDelay: (url: string) => __TAURI_INVOKE<number>('test_delay', { url }),
@@ -144,7 +153,6 @@ export const commands = {
     __TAURI_INVOKE<null>('delete_profile', { index }),
   readProfileFile: (index: string) =>
     __TAURI_INVOKE<string>('read_profile_file', { index }),
-  /**  保存profiles的配置 */
   saveProfileFile: (index: string, fileData: string | null) =>
     __TAURI_INVOKE<ValidationOutcome>('save_profile_file', { index, fileData }),
   getNextUpdateTime: (uid: string) =>
@@ -183,27 +191,27 @@ export type AutoProxy = {
   url: string
 }
 
+export type ChainAction =
+  | { connect: string[] }
+  | 'disconnect'
+  | 'delete'
+  | 'clearUnused'
+
 export type ClashInfo = ClashInfo_Serialize | ClashInfo_Deserialize
 
 export type ClashInfo_Deserialize = {
-  /**  clash core port */
   mixed_port: number
   socks_port: number
   port: number
-  /**  same as `external-controller` */
   server: string
-  /**  clash secret */
   secret?: string | null
 }
 
 export type ClashInfo_Serialize = {
-  /**  clash core port */
   mixed_port: number
   socks_port: number
   port: number
-  /**  same as `external-controller` */
   server: string
-  /**  clash secret */
   secret: string | null
 }
 
@@ -251,6 +259,38 @@ export type DnsOverrideOutcome =
   | { status: 'applied' }
   | { status: 'confirmation_required'; source: string }
 
+export type DownloadEvent = DownloadEvent_Serialize | DownloadEvent_Deserialize
+
+export type DownloadEvent_Deserialize =
+  | {
+      event: 'Started'
+      data: {
+        contentLength?: number | null
+      }
+    }
+  | {
+      event: 'Progress'
+      data: {
+        chunkLength: number
+      }
+    }
+  | { event: 'Finished' }
+
+export type DownloadEvent_Serialize =
+  | {
+      event: 'Started'
+      data: {
+        contentLength: number | null
+      }
+    }
+  | {
+      event: 'Progress'
+      data: {
+        chunkLength: number
+      }
+    }
+  | { event: 'Finished' }
+
 /**  Operation associated with a pending failure. */
 export type FailedOperation =
   | 'systemProxyEnable'
@@ -258,22 +298,18 @@ export type FailedOperation =
   | 'systemProxyRestore'
   | 'systemProxyGuard'
 
-/**  Define the `profiles.yaml` schema */
 export type IProfiles = IProfiles_Serialize | IProfiles_Deserialize
 
-/**  Define the `profiles.yaml` schema */
 export type IProfiles_Deserialize = {
   current?: string | null
   items?: PrfItem_Deserialize[] | null
 }
 
-/**  Define the `profiles.yaml` schema */
 export type IProfiles_Serialize = {
   current: string | null
   items: PrfItem_Serialize[] | null
 }
 
-/**  ### `verge.yaml` schema */
 export type IVerge = IVerge_Serialize | IVerge_Deserialize
 
 export type IVergeTestItem =
@@ -322,7 +358,6 @@ export type IVergeTheme_Serialize = {
   css_injection: string | null
 }
 
-/**  ### `verge.yaml` schema */
 export type IVerge_Deserialize = {
   /**  silent | error | warn | info | debug | trace */
   app_log_level?: string | null
@@ -337,7 +372,6 @@ export type IVerge_Deserialize = {
   start_page?: string | null
   startup_script?: string | null
   traffic_graph?: boolean | null
-  /**  show memory info (only for Mihomo) */
   enable_memory_usage?: boolean | null
   enable_group_icon?: boolean | null
   pause_render_traffic_stats_on_blur?: boolean | null
@@ -350,6 +384,7 @@ export type IVerge_Deserialize = {
   sysproxy_tray_icon?: boolean | null
   tun_tray_icon?: boolean | null
   enable_tun_mode?: boolean | null
+  tailscale?: TailscaleSettings_Deserialize | null
   enable_auto_launch?: boolean | null
   enable_silent_start?: boolean | null
   enable_system_proxy?: boolean | null
@@ -377,7 +412,6 @@ export type IVerge_Deserialize = {
   default_latency_test?: string | null
   default_latency_timeout?: number | null
   enable_auto_delay_detection?: boolean | null
-  /**  自动检测当前节点延迟的间隔（分钟） */
   auto_delay_detection_interval_minutes?: number | null
   enable_builtin_enhanced?: boolean | null
   proxy_layout_column?: number | null
@@ -385,7 +419,6 @@ export type IVerge_Deserialize = {
   /**  0: 不清理; 1: 1天；2: 7天; 3: 30天; 4: 90天 */
   auto_log_clean?: number | null
   enable_auto_backup_schedule?: boolean | null
-  /**  Automatic backup interval in hours */
   auto_backup_interval_hours?: number | null
   auto_backup_on_change?: boolean | null
   verge_mixed_port?: number | null
@@ -399,7 +432,6 @@ export type IVerge_Deserialize = {
   tray_proxy_groups_display_mode?: string | null
   tray_inline_outbound_modes?: boolean | null
   enable_auto_light_weight_mode?: boolean | null
-  /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes?: number | null
   enable_hover_jump_navigator?: boolean | null
   /**  代理页面自动滚动延迟（毫秒） */
@@ -413,7 +445,6 @@ export type IVerge_Deserialize = {
   enable_tray_speed?: boolean | null
 }
 
-/**  ### `verge.yaml` schema */
 export type IVerge_Serialize = {
   /**  silent | error | warn | info | debug | trace */
   app_log_level: string | null
@@ -428,7 +459,6 @@ export type IVerge_Serialize = {
   start_page: string | null
   startup_script: string | null
   traffic_graph: boolean | null
-  /**  show memory info (only for Mihomo) */
   enable_memory_usage: boolean | null
   enable_group_icon?: boolean
   pause_render_traffic_stats_on_blur: boolean | null
@@ -441,6 +471,7 @@ export type IVerge_Serialize = {
   sysproxy_tray_icon: boolean | null
   tun_tray_icon: boolean | null
   enable_tun_mode: boolean | null
+  tailscale?: TailscaleSettings_Serialize
   enable_auto_launch: boolean | null
   enable_silent_start: boolean | null
   enable_system_proxy: boolean | null
@@ -468,7 +499,6 @@ export type IVerge_Serialize = {
   default_latency_test: string | null
   default_latency_timeout: number | null
   enable_auto_delay_detection: boolean | null
-  /**  自动检测当前节点延迟的间隔（分钟） */
   auto_delay_detection_interval_minutes: number | null
   enable_builtin_enhanced: boolean | null
   proxy_layout_column: number | null
@@ -476,7 +506,6 @@ export type IVerge_Serialize = {
   /**  0: 不清理; 1: 1天；2: 7天; 3: 30天; 4: 90天 */
   auto_log_clean: number | null
   enable_auto_backup_schedule: boolean | null
-  /**  Automatic backup interval in hours */
   auto_backup_interval_hours: number | null
   auto_backup_on_change: boolean | null
   verge_mixed_port: number | null
@@ -490,7 +519,6 @@ export type IVerge_Serialize = {
   tray_proxy_groups_display_mode?: string
   tray_inline_outbound_modes: boolean | null
   enable_auto_light_weight_mode: boolean | null
-  /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes: number | null
   enable_hover_jump_navigator: boolean | null
   /**  代理页面自动滚动延迟（毫秒） */
@@ -608,7 +636,6 @@ export type PendingAction =
 export type PendingFailure = {
   /**  Stable code used as the table key. */
   code: string
-  /**  Full diagnostic context chain. */
   detail: string
   operation: FailedOperation
   /**  Monotonic identity for repeated failures under the same code. */
@@ -648,13 +675,13 @@ export type PrfItem = PrfItem_Serialize | PrfItem_Deserialize
 
 export type PrfItem_Deserialize = {
   uid?: string | null
-  /**  enum value: remote | local | script | merge */
   type?: string | null
   name?: string | null
   file?: string | null
   desc?: string | null
   url?: string | null
   selected?: PrfSelected_Deserialize[] | null
+  proxy_chains?: { [key in string]: ProxyChain_Deserialize }
   extra?: PrfExtra | null
   updated?: number | null
   option?: PrfOption_Deserialize | null
@@ -663,13 +690,13 @@ export type PrfItem_Deserialize = {
 
 export type PrfItem_Serialize = {
   uid: string | null
-  /**  enum value: remote | local | script | merge */
   type: string | null
   name: string | null
   file: string | null
   desc?: string
   url?: string
   selected?: PrfSelected_Serialize[]
+  proxy_chains?: { [key in string]: ProxyChain_Serialize }
   extra?: PrfExtra
   updated: number | null
   option?: PrfOption_Serialize
@@ -683,12 +710,7 @@ export type PrfOption_Deserialize = {
   with_proxy?: boolean | null
   self_proxy?: boolean | null
   update_interval?: number | null
-  /**
-   *  HTTP request timeout in seconds
-   *  default is 60 seconds
-   */
   timeout_seconds?: number | null
-  /**  default is `false` */
   danger_accept_invalid_certs?: boolean | null
   allow_auto_update?: boolean | null
   merge?: string | null
@@ -703,12 +725,7 @@ export type PrfOption_Serialize = {
   with_proxy?: boolean
   self_proxy?: boolean
   update_interval?: number
-  /**
-   *  HTTP request timeout in seconds
-   *  default is 60 seconds
-   */
   timeout_seconds?: number
-  /**  default is `false` */
   danger_accept_invalid_certs?: boolean
   allow_auto_update?: boolean
   merge: string | null
@@ -812,6 +829,20 @@ export type ProxyCapabilities = {
   smux: boolean
 }
 
+export type ProxyChain = ProxyChain_Serialize | ProxyChain_Deserialize
+
+export type ProxyChain_Deserialize = {
+  name: string
+  nodes: string[]
+  previous?: string | null
+}
+
+export type ProxyChain_Serialize = {
+  name: string
+  nodes: string[]
+  previous: string | null
+}
+
 export type ProxyGroupView =
   | ProxyGroupView_Serialize
   | ProxyGroupView_Deserialize
@@ -857,6 +888,7 @@ export type ProxyNodeSource =
 export type ProxyNodeView = ProxyNodeView_Serialize | ProxyNodeView_Deserialize
 
 export type ProxyNodeView_Deserialize = {
+  dialerProxy?: string | null
   recordId: string
   name: string
   type: string
@@ -869,6 +901,7 @@ export type ProxyNodeView_Deserialize = {
 } & ProxyCapabilities
 
 export type ProxyNodeView_Serialize = {
+  dialerProxy?: string
   recordId: string
   name: string
   type: string
@@ -1028,6 +1061,40 @@ export type SystemProxy = {
   bypass: string
 }
 
+export type TailscaleExitMode = 'off' | 'fallback' | 'all'
+
+export type TailscaleSettings =
+  | TailscaleSettings_Serialize
+  | TailscaleSettings_Deserialize
+
+export type TailscaleSettings_Deserialize = {
+  enabled?: boolean
+  hostname?: string
+  control_url?: string
+  magic_dns?: string
+  default_ranges?: boolean
+  routes?: string[]
+  accept_routes?: boolean
+  exit_node_mode?: TailscaleExitMode
+  exit_node?: string
+  exit_node_allow_lan_access?: boolean
+  auth_key?: string | null
+  session_id?: number | null
+}
+
+export type TailscaleSettings_Serialize = {
+  enabled: boolean
+  hostname: string
+  control_url: string
+  magic_dns: string
+  default_ranges: boolean
+  routes: string[]
+  accept_routes: boolean
+  exit_node_mode: TailscaleExitMode
+  exit_node: string
+  exit_node_allow_lan_access: boolean
+}
+
 export type ToggleableProxyPort = {
   enabled: boolean
   port: number
@@ -1106,5 +1173,3 @@ export type WebDavFile = {
 }
 
 export type YamlMapping = { [key in string]: JsonValue }
-
-export type YamlValue = JsonValue

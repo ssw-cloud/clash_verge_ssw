@@ -1,10 +1,10 @@
 use super::{CmdResult, CommandFailure, WithErrorCode as _, proxy_aware_coded_error, proxy_aware_error};
 use crate::core::notify::NoticeStatus;
-use crate::feat;
-use crate::utils::{dirs, yaml_emitter};
+use crate::feat::{self, DownloadEvent};
+use crate::utils::dirs;
 use crate::{
     cmd::StringifyErr as _,
-    config::{ClashInfo, Config, profiles::profiles_save_file_safe},
+    config::{ClashInfo, Config, IVerge, mihomo_yaml, profiles::save_committed_profiles},
     constants,
     core::{
         CoreManager, handle,
@@ -59,7 +59,7 @@ pub async fn change_clash_core(clash_core: std::string::String) -> CmdResult<Opt
 
     match CoreManager::global().change_core(&clash_core).await {
         Ok(_) => {
-            logging_error!(Type::Core, profiles_save_file_safe().await);
+            logging_error!(Type::Core, save_committed_profiles().await);
 
             match CoreManager::global().restart_core().await {
                 Ok(_) => {
@@ -88,7 +88,7 @@ pub async fn change_clash_core(clash_core: std::string::String) -> CmdResult<Opt
 #[tauri::command]
 #[specta::specta]
 pub async fn restart_core() -> CmdResult {
-    logging_error!(Type::Core, profiles_save_file_safe().await);
+    logging_error!(Type::Core, save_committed_profiles().await);
     let result = CoreManager::global()
         .restart_core()
         .await
@@ -99,7 +99,39 @@ pub async fn restart_core() -> CmdResult {
     result
 }
 
-/// Replaces the managed core binary atomically instead of letting mihomo overwrite itself.
+#[tauri::command]
+#[specta::specta]
+pub fn is_clash_core_installed(clash_core: std::string::String) -> CmdResult<bool> {
+    Ok(IVerge::VALID_CLASH_CORES.contains(&clash_core.as_str())
+        && dirs::clash_core_path(&clash_core).stringify_err()?.is_file())
+}
+
+/// Installs a core that is not bundled with the app; resolves to false when cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn download_clash_core(
+    clash_core: std::string::String,
+    on_event: tauri::ipc::Channel<DownloadEvent>,
+) -> CmdResult<bool> {
+    feat::download_core(&clash_core, |event| {
+        let _ = on_event.send(event);
+    })
+    .await
+    .with_error_code("CORE_DOWNLOAD_FAILED")
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_clash_core_download() {
+    feat::cancel_core_download();
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn take_core_fallback_notice() -> bool {
+    crate::config::take_core_fallback_notice()
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn upgrade_clash_core(force: bool) -> CmdResult<feat::CoreUpgradeReport> {
@@ -132,7 +164,7 @@ pub async fn save_dns_config(dns_config: crate::ipc::YamlMapping) -> CmdResult {
 
     let dns_path = dirs::app_home_dir().stringify_err()?.join(constants::files::DNS_CONFIG);
 
-    let yaml_str = yaml_emitter::to_mihomo_config_string(&dns_config.0).stringify_err()?;
+    let yaml_str = mihomo_yaml::serialize_for_export(&dns_config.0).stringify_err()?;
     fs::write(&dns_path, yaml_str).await.stringify_err()?;
     logging!(info, Type::Config, "DNS config saved to {dns_path:?}");
 
