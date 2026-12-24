@@ -65,7 +65,6 @@ clash-verge-config-render = { path = "crates/clash-verge-config-render" }
 clash-verge-profile-script = { path = "crates/clash-verge-profile-script" }
 clash-verge-draft = { path = "crates/clash-verge-draft" }
 clash-verge-task = { path = "crates/clash-verge-task" }
-clash-verge-media-unlock = { path = "crates/clash-verge-media-unlock" }
 clash-verge-logging = { path = "crates/clash-verge-logging" }
 clash-verge-signal = { path = "crates/clash-verge-signal" }
 clash-verge-i18n = { path = "crates/clash-verge-i18n" }

@@ -322,7 +322,7 @@ impl IVerge {
             Ok(path) => match help::read_yaml::<Self>(&path).await {
                 Ok(mut config) => {
                     if let Some(start_page) = config.start_page.clone()
-                        && start_page == "/home"
+                        && (start_page == "/home" || start_page == "/unlock")
                     {
                         config.start_page = Some(String::from("/"));
                     }

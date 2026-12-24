@@ -1154,7 +1154,6 @@ dependencies = [
  "clash-verge-i18n",
  "clash-verge-limiter",
  "clash-verge-logging",
- "clash-verge-media-unlock",
  "clash-verge-network",
  "clash-verge-profile",
  "clash-verge-profile-script",

@@ -11,7 +11,6 @@ import type {
   JsonValue,
   ListenerProbe,
   ProxyPortSettings,
-  UnlockItem,
   ProxyViewV1_Serialize as ProxyViewV1,
   ProfileSelection,
   ProfilePatch,
@@ -28,7 +27,6 @@ export type {
   ProxyPortSettings,
   ListenerTransport,
   ListenerProbe,
-  UnlockItem,
 } from './bindings'
 
 export async function copyClashEnv() {
@@ -321,10 +319,6 @@ export async function syncRuntimeProviders() {
   })
 }
 
-export async function cmdTestDelay(url: string) {
-  return commands.testDelay(url)
-}
-
 export async function invoke_uwp_tool() {
   return commands.invokeUwpTool().catch((err) => showNotice.error(err, 1500))
 }
@@ -485,16 +479,4 @@ export const probeListener = async (request: ListenerProbe) => {
 
 export const saveProxyPorts = async (settings: ProxyPortSettings) => {
   return commands.saveProxyPorts(settings)
-}
-
-export async function getUnlockItems() {
-  return commands.getUnlockItems()
-}
-
-export async function checkMediaUnlock(onComplete: Channel<UnlockItem>) {
-  return commands.checkMediaUnlock(onComplete)
-}
-
-export async function checkMediaUnlockItem(name: string) {
-  return commands.checkMediaUnlockItem(name)
 }

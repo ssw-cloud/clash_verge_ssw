@@ -175,14 +175,6 @@ export const commands = {
     __TAURI_INVOKE<null>('delete_webdav_backup', { filename }),
   restoreWebdavBackup: (filename: string) =>
     __TAURI_INVOKE<null>('restore_webdav_backup', { filename }),
-  getUnlockItems: () =>
-    __TAURI_INVOKE<UnlockItem_Serialize[]>('get_unlock_items'),
-  checkMediaUnlock: (onComplete: Channel<UnlockItem_Deserialize>) =>
-    __TAURI_INVOKE<UnlockItem_Serialize[]>('check_media_unlock', {
-      onComplete,
-    }),
-  checkMediaUnlockItem: (name: string) =>
-    __TAURI_INVOKE<UnlockItem_Serialize>('check_media_unlock_item', { name }),
 }
 
 /* Types */
@@ -1098,22 +1090,6 @@ export type TailscaleSettings_Serialize = {
 export type ToggleableProxyPort = {
   enabled: boolean
   port: number
-}
-
-export type UnlockItem = UnlockItem_Serialize | UnlockItem_Deserialize
-
-export type UnlockItem_Deserialize = {
-  name: string
-  status: string
-  region?: string | null
-  check_time?: string | null
-}
-
-export type UnlockItem_Serialize = {
-  name: string
-  status: string
-  region: string | null
-  check_time: string | null
 }
 
 export type ValidationErrorKind =

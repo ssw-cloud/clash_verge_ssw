@@ -35,10 +35,6 @@ import { useVerge } from '@/hooks/use-verge'
 import { entry_lightweight_mode } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 
-const preloadTestCard = () =>
-  import('@/components/home/test-card').then((module) => ({
-    default: module.TestCard,
-  }))
 const preloadIpInfoCard = () =>
   import('@/components/home/ip-info-card').then((module) => ({
     default: module.IpInfoCard,
@@ -52,7 +48,6 @@ const preloadSystemInfoCard = () =>
     default: module.SystemInfoCard,
   }))
 
-const LazyTestCard = lazy(preloadTestCard)
 const LazyIpInfoCard = lazy(preloadIpInfoCard)
 const LazyClashInfoCard = lazy(preloadClashInfoCard)
 const LazySystemInfoCard = lazy(preloadSystemInfoCard)
@@ -61,7 +56,6 @@ const LazySystemInfoCard = lazy(preloadSystemInfoCard)
 // eslint-disable-next-line react-refresh/only-export-components
 export const preloadHomePageCards = () =>
   Promise.all([
-    preloadTestCard().catch(() => {}),
     preloadIpInfoCard().catch(() => {}),
     preloadClashInfoCard().catch(() => {}),
     preloadSystemInfoCard().catch(() => {}),
@@ -76,7 +70,6 @@ interface HomeCardsSettings {
   info: boolean
   clashinfo: boolean
   systeminfo: boolean
-  test: boolean
   ip: boolean
   [key: string]: boolean
 }
@@ -90,7 +83,6 @@ const DEFAULT_HOME_CARDS: HomeCardsSettings = {
   traffic: true,
   clashinfo: true,
   systeminfo: true,
-  test: true,
   ip: true,
 }
 
@@ -174,15 +166,6 @@ const HomeSettingsDialog = ({
               />
             }
             label={t('home.page.settings.cards.traffic')}
-          />
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={cards.test || false}
-                onChange={() => handleToggle('test')}
-              />
-            }
-            label={t('home.page.settings.cards.tests')}
           />
           <FormControlLabel
             control={
@@ -275,12 +258,6 @@ const HomePage = () => {
           <EnhancedTrafficStats />
         </EnhancedCard>,
         12,
-      ),
-      renderCard(
-        'test',
-        <Suspense fallback={<Skeleton variant="rectangular" height={200} />}>
-          <LazyTestCard />
-        </Suspense>,
       ),
       renderCard(
         'ip',

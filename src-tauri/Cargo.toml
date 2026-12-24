@@ -33,7 +33,6 @@ tauri-build = { version = "2.8.1", features = [] }
 clash-verge-dns-policy = { workspace = true }
 clash-verge-draft = { workspace = true }
 clash-verge-task = { workspace = true }
-clash-verge-media-unlock = { workspace = true }
 clash-verge-logging = { workspace = true }
 clash-verge-i18n = { workspace = true }
 clash-verge-limiter = { workspace = true }
