@@ -747,6 +747,7 @@ const GroupsEditor = (props: Omit<Props, 'open'>) => {
                           'Masque',
                           'AnyTLS',
                           'Sudoku',
+                          'Naive',
                           'Relay',
                           'Selector',
                           'Fallback',

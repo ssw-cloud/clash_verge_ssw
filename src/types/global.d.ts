@@ -687,6 +687,29 @@ interface IProxySmuxConfig {
     }
   }
 }
+interface IProxyNaiveConfig extends IProxyBaseConfig {
+  name: string
+  type: 'naive'
+  server: string
+  port: number
+  username?: string
+  password?: string
+  protocol?: 'https' | 'quic'
+  sni?: string
+  'ech-opts'?: {
+    enable?: boolean
+    config?: string
+    'query-server-name'?: string
+  }
+  'insecure-concurrency'?: number
+  'extra-headers'?: string
+  'idle-timeout'?: number
+  'tunnel-timeout'?: number
+  ca?: string
+  udp?: boolean
+  'udp-over-tcp'?: boolean
+  'udp-over-tcp-version'?: number
+}
 interface IProxySnellConfig extends IProxyBaseConfig {
   name: string
   type: 'snell'
@@ -715,6 +738,7 @@ interface IProxyConfig
     IProxyHysteria2Config,
     IProxyShadowsocksConfig,
     IProxySudokuConfig,
+    IProxyNaiveConfig,
     IProxyshadowsocksRConfig,
     IProxySmuxConfig,
     IProxySnellConfig {
@@ -738,6 +762,7 @@ interface IProxyConfig
     | 'vless'
     | 'mieru'
     | 'sudoku'
+    | 'naive'
 }
 
 type IVergeConfig = Omit<

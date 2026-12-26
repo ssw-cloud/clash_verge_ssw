@@ -2,7 +2,7 @@
 
 保留本地定制：移除应用更新、首页手册及设置页外链按钮、定时任务和推广内容；恢复旧版首页当前代理切换、关闭 IP 信息自动刷新，并移除网站测试与解锁测试功能，继续提供 Windows x64、macOS Apple 芯片和 Linux x64 DEB 安装包。
 
-- **Mihomo 内核升级至 v1.19.35**
+- **Mihomo 内核升级至 v1.19.36（新增 NaiveProxy 出站/入站/UoT 支持，并补齐客户端 Naive 分享链接解析、YAML 编辑器校验与代理组筛选支持）**
 
 <details>
 <summary><strong> 🐞 修复问题 </strong></summary>

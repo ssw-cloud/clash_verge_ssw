@@ -3,6 +3,7 @@ import { normalizeUriAndGetScheme } from './helpers'
 import { URI_HTTP } from './http'
 import { URI_Hysteria } from './hysteria'
 import { URI_Hysteria2 } from './hysteria2'
+import { URI_Naive } from './naive'
 import { URI_SOCKS } from './socks'
 import { URI_SS } from './ss'
 import { URI_SSR } from './ssr'
@@ -21,6 +22,9 @@ const URI_PARSERS: Record<string, UriParser> = {
   vless: URI_VLESS,
   trojan: URI_Trojan,
   anytls: URI_AnyTLS,
+  naive: URI_Naive,
+  'naive+https': URI_Naive,
+  'naive+quic': URI_Naive,
   hysteria2: URI_Hysteria2,
   hy2: URI_Hysteria2,
   hysteria: URI_Hysteria,
